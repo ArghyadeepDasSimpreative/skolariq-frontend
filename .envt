@@ -1,0 +1,11 @@
+VITE_BASE_URL=https://skolariq.com/assessment/api
+ 
+VITE_IMG_BASE_URL=https://skolariq.com/assessment/uploads/
+ 
+VITE_FILE_BASE_URL=https://skolariq.com/files/
+
+VITE_SITE_URL=https://skolariq.com
+
+VITE_AI_INTERVIEW_URL=https://skolariq.com/ai_interview/
+
+VITE_CODE_ANALYSIS_URL=https://skolariq.com/code_analysis/analysis

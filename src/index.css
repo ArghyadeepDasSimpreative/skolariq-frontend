@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@layer base {
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: "Poppins", sans-serif;
+    /* color: #333; */
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background: #FFF;
+    min-height: 100vh;
+  }
+}
+
+/* :root {
+  font-family: "Poppins", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: #FFF;
+  min-height: 100vh;
+} */
+
+/* Global input style */
+input:focus {
+  outline: none !important;
+  /* remove browser default outline */
+  box-shadow: none !important;
+  /* remove Tailwind ring shadows */
+  border-color: inherit !important;
+  /* keep the same border color */
+}
+
+.se-wrapper-inner.se-wrapper-wysiwyg.sun-editor-editable {
+  font-size: 14px !important;
+  font-family: 'Poppins' !important;
+}
+
+.shimmer-text {
+  display: inline-block;
+  animation: shimmer-color 3s linear infinite;
+}
+
+/* Animate the text color directly */
+@keyframes shimmer-color {
+  0% {
+    color: cyan;
+  }
+
+  33% {
+    color: blue;
+  }
+
+  66% {
+    color: green;
+  }
+
+  100% {
+    color: cyan;
+  }
+}
+
+.html-renderer p span,
+.html-renderer p img {
+  display: inline-block;
+
+}
+
+
+p.MsoListParagraphCxSpLast {
+  text-indent: 0px !important;
+}
+
+p.MsoListParagraphCxSpFirst {
+  text-indent: 0px !important;
+}
+
+p.MsoNoSpacing {
+  text-indent: 0px !important;
+}
+
+p.MsoListParagraphCxSpMiddle {
+  text-indent: 0px !important;
+}
+
+p.MsoNormal {
+  display: block !important;
+}
+
+.swal2-custom-title {
+  margin: 20px 0px;
+  font-size: 24px !important;
+  /* adjust as needed */
+}
+
+/* Toast container */
+.Toastify__toast-container {
+  font-family: "Poppins", sans-serif !important;
+}
+
+/* Individual toast */
+.Toastify__toast {
+  font-family: "Poppins", sans-serif !important;
+  background: #ffffff !important;
+  color: #1f2937 !important;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+  min-height: 70px;
+}
+
+/* Toast body */
+.Toastify__toast-body {
+  font-family: "Poppins", sans-serif !important;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1f2937 !important;
+}
+
+/* Close button */
+.Toastify__close-button {
+  color: #6b7280 !important;
+  opacity: 1 !important;
+}
+
+/* Progress bar */
+.Toastify__progress-bar {
+  background: #4f46e5 !important;
+}
+
+/* Success */
+.Toastify__toast--success {
+  border-left: 4px solid #22c55e;
+}
+
+/* Error */
+.Toastify__toast--error {
+  border-left: 4px solid #ef4444;
+}
+
+/* Warning */
+.Toastify__toast--warning {
+  border-left: 4px solid #f59e0b;
+}
+
+/* Info */
+.Toastify__toast--info {
+  border-left: 4px solid #3b82f6;
+}
+
+/* Success */
+.Toastify__toast--success .Toastify__progress-bar {
+  background: #22c55e !important;
+}
+
+/* Error */
+.Toastify__toast--error .Toastify__progress-bar {
+  background: #ef4444 !important;
+}
+
+/* Warning */
+.Toastify__toast--warning .Toastify__progress-bar {
+  background: #f59e0b !important;
+}
+
+/* Info */
+.Toastify__toast--info .Toastify__progress-bar {
+  background: #3b82f6 !important;
+}
