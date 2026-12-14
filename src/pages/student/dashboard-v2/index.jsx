@@ -42,6 +42,7 @@
 //     fetchStudentGlobalAssessmentTimeline,
 //     fetchStudentGlobalExamSubjectPerformance,
 //     fetchStudentSelfPriInTen,
+//     fetchStudentSubjectWriteups,
 // } from "../../../api/dashboard-v2"
 // import StudentPriBadge from "./StudentPriBadge"
 
@@ -176,6 +177,43 @@
 //     return Number.isFinite(parsedValue)
 //         ? clampPercentage(parsedValue)
 //         : 0
+// }
+
+// /*
+//  * Uses the percentage already returned by the API. Only when that
+//  * percentage is missing/null does it fall back to marks / total_marks
+//  * (both of which exist in the same response rows). Never throws and
+//  * never divides by zero.
+//  */
+// const resolvePercentage = (
+//     percentage,
+//     obtainedMarks,
+//     totalMarks
+// ) => {
+//     if (
+//         percentage !== null &&
+//         percentage !== undefined &&
+//         percentage !== ""
+//     ) {
+//         return parsePercentage(percentage)
+//     }
+
+//     const obtained = readMetric(obtainedMarks)
+//     const total = readMetric(totalMarks)
+
+//     if (
+//         obtained === null ||
+//         total === null ||
+//         total <= 0
+//     ) {
+//         return 0
+//     }
+
+//     return clampPercentage(
+//         roundToTwoDecimals(
+//             (obtained / total) * 100
+//         )
+//     )
 // }
 
 // const formatPercentage = (value) => {
@@ -1361,94 +1399,195 @@
 //             best,
 //         ])
 
-//     const subAreas =
+//     /*
+//      * Exam-wise subject performance.
+//      *
+//      * One entry per exam/test in `performance`. Each exam gets its own
+//      * grouped bar chart (Student vs Platform/Global):
+//      *   - when the exam has `sub_analysis` rows, every sub-area of the
+//      *     subject is shown as a separate bar group;
+//      *   - otherwise the subject itself (exam-level percentages) is shown
+//      *     as a single bar group.
+//      * Percentages come straight from the API; marks/total_marks are only
+//      * used as a fallback when a percentage is missing.
+//      */
+//     const examWiseCharts =
 //         useMemo(() => {
-//             const grouped =
-//                 new Map()
+//             const fallbackSubjectName =
+//                 String(
+//                     responsePayload?.subject ||
+//                     subjectName ||
+//                     "Subject"
+//                 ).trim() || "Subject"
 
-//             performance.forEach(
-//                 (test) => {
-//                     const rows =
-//                         Array.isArray(
-//                             test
-//                                 ?.sub_analysis
-//                         )
-//                             ? test
-//                                 .sub_analysis
-//                             : []
-
-//                     rows.forEach(
-//                         (row) => {
-//                             const name =
-//                                 row
-//                                     ?.secondary_subject ||
-//                                 row
-//                                     ?.level2_name ||
-//                                 "Sub-area"
-
-//                             const existing =
-//                                 grouped.get(
-//                                     name
-//                                 ) || {
-//                                     student:
-//                                         0,
-
-//                                     platform:
-//                                         0,
-
-//                                     count:
-//                                         0,
-//                                 }
-
-//                             existing.student +=
-//                                 parsePercentage(
-//                                     row
-//                                         ?.student_percentage
-//                                 )
-
-//                             existing.platform +=
-//                                 parsePercentage(
-//                                     row
-//                                         ?.platform_percentage
-//                                 )
-
-//                             existing.count +=
-//                                 1
-
-//                             grouped.set(
-//                                 name,
-//                                 existing
+//             return performance
+//                 .filter(
+//                     (test) =>
+//                         test &&
+//                         typeof test ===
+//                         "object"
+//                 )
+//                 .map(
+//                     (
+//                         test,
+//                         index
+//                     ) => {
+//                         const subAnalysis =
+//                             Array.isArray(
+//                                 test?.sub_analysis
 //                             )
+//                                 ? test.sub_analysis
+//                                 : []
+
+//                         const buildRow = (
+//                             label,
+//                             source
+//                         ) => {
+//                             const student =
+//                                 resolvePercentage(
+//                                     source?.student_percentage,
+//                                     source?.student_marks_obtained,
+//                                     source?.total_marks
+//                                 )
+
+//                             const platform =
+//                                 resolvePercentage(
+//                                     source?.platform_percentage,
+//                                     source?.platform_average_marks,
+//                                     source?.total_marks
+//                                 )
+
+//                             const providedDifference =
+//                                 readMetric(
+//                                     source?.difference
+//                                 )
+
+//                             return {
+//                                 subject:
+//                                     label,
+
+//                                 student,
+
+//                                 platform,
+
+//                                 difference:
+//                                     providedDifference !==
+//                                         null
+//                                         ? roundToTwoDecimals(
+//                                             providedDifference
+//                                         )
+//                                         : roundToTwoDecimals(
+//                                             student -
+//                                             platform
+//                                         ),
+//                             }
 //                         }
-//                     )
-//                 }
-//             )
 
-//             return [
-//                 ...grouped.entries(),
-//             ].map(
-//                 ([
-//                     name,
-//                     values,
-//                 ]) => ({
-//                     name,
+//                         const rows =
+//                             subAnalysis.length
+//                                 ? subAnalysis.map(
+//                                     (
+//                                         row,
+//                                         rowIndex
+//                                     ) =>
+//                                         buildRow(
+//                                             String(
+//                                                 row?.secondary_subject ||
+//                                                 row?.level2_name ||
+//                                                 `Sub-area ${rowIndex +
+//                                                 1
+//                                                 }`
+//                                             ).trim() ||
+//                                             `Sub-area ${rowIndex +
+//                                             1
+//                                             }`,
+//                                             row
+//                                         )
+//                                 )
+//                                 : [
+//                                     buildRow(
+//                                         fallbackSubjectName,
+//                                         test
+//                                     ),
+//                                 ]
 
-//                     student:
-//                         values.count
-//                             ? values.student /
-//                             values.count
-//                             : 0,
+//                         const maximumLabelLines =
+//                             Math.max(
+//                                 1,
+//                                 ...rows.map(
+//                                     (
+//                                         row
+//                                     ) =>
+//                                         splitSubjectLabelIntoLines(
+//                                             row.subject,
+//                                             15
+//                                         )
+//                                             .length
+//                                 )
+//                             )
 
-//                     platform:
-//                         values.count
-//                             ? values.platform /
-//                             values.count
-//                             : 0,
-//                 })
-//             )
+//                         return {
+//                             key: `${test?.test_id ??
+//                                 test?.exam_id ??
+//                                 "test"
+//                                 }-${test?.schedule_id ??
+//                                 index
+//                                 }`,
+
+//                             testName:
+//                                 test?.test_name ||
+//                                 `Assessment ${index +
+//                                 1
+//                                 }`,
+
+//                             participatedDate:
+//                                 formatTimelineDate(
+//                                     test?.participated_at
+//                                 ),
+
+//                             data: rows,
+
+//                             maximumLabelLines,
+//                         }
+//                     }
+//                 )
 //         }, [
 //             performance,
+//             responsePayload,
+//             subjectName,
 //         ])
+
+//     const combinedSubAreaChartData =
+//         useMemo(() => {
+//             return examWiseCharts.flatMap((exam) =>
+//                 exam.data.map((row, rowIndex) => ({
+//                     ...row,
+//                     testName: exam.testName,
+//                     testLabel: truncateText(exam.testName, 12),
+//                     testFullName: exam.testName,
+//                     subjectLabel: row.subject,
+//                     pointKey: `${exam.key}-${rowIndex}`,
+//                 }))
+//             )
+//         }, [examWiseCharts])
+
+//     const subAreaTestGroups =
+//         useMemo(() => {
+//             let startIndex = 0
+
+//             return examWiseCharts.map((exam) => {
+//                 const count = Math.max(1, exam.data.length)
+//                 const group = {
+//                     key: exam.key,
+//                     testName: exam.testName,
+//                     startIndex,
+//                     count,
+//                 }
+
+//                 startIndex += count
+//                 return group
+//             })
+//         }, [examWiseCharts])
 
 //     if (loading) {
 //         return (
@@ -1503,13 +1642,8 @@
 //                 }
 //             `}</style>
 
-//             <div className="grid gap-4 lg:grid-cols-2">
-//                 <div
-//                     className={`rounded-xl border border-gray-200 bg-gray-50 p-4 ${subAreas.length
-//                         ? ""
-//                         : "lg:col-span-2"
-//                         }`}
-//                 >
+//             <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
+//                 <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
 //                     <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase text-gray-600">
 //                         <FiTrendingUp />
 
@@ -1603,37 +1737,160 @@
 //                     </div>
 //                 </div>
 
-//                 {subAreas.length ? (
+//                 {examWiseCharts.length ? (
 //                     <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
-//                         <div className="mb-4 flex items-center gap-2 text-[11px] font-semibold uppercase text-gray-600">
-//                             <FiBarChart2 />
+//                         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+//                             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase text-gray-600">
+//                                 <FiBarChart2 />
+//                                 Sub Area Breakdown Per Test
+//                             </div>
 
-//                             Sub Area Breakdown
+//                             <ComparisonLegend
+//                                 platformLabel={
+//                                     comparisonScope ===
+//                                         "global"
+//                                         ? "Global Avg"
+//                                         : "Institute Avg"
+//                                 }
+//                             />
 //                         </div>
 
-//                         <div className="space-y-3">
-//                             {subAreas.map(
-//                                 (
-//                                     area
-//                                 ) => (
-//                                     <ComparisonRow
-//                                         key={
-//                                             area.name
-//                                         }
-//                                         item={{
-//                                             subject:
-//                                                 area.name,
-
-//                                             student_percentage:
-//                                                 area.student,
-
-//                                             platform_percentage:
-//                                                 area.platform,
+//                         {combinedSubAreaChartData.length ? (
+//                             <div className="w-full overflow-x-auto pb-1">
+//                                 <div
+//                                     className="h-[340px]"
+//                                     style={{
+//                                         minWidth: `${Math.max(520, combinedSubAreaChartData.length * 92)}px`,
+//                                     }}
+//                                 >
+//                                     <div
+//                                         className="mb-1 grid items-stretch"
+//                                         style={{
+//                                             gridTemplateColumns: `repeat(${combinedSubAreaChartData.length}, minmax(0, 1fr))`,
+//                                             paddingLeft: "40px",
+//                                             paddingRight: "12px",
 //                                         }}
-//                                     />
-//                                 )
-//                             )}
-//                         </div>
+//                                     >
+//                                         {subAreaTestGroups.map((group) => (
+//                                             <div
+//                                                 key={group.key}
+//                                                 className="border-b border-gray-200 px-2 pb-1 text-center"
+//                                                 style={{
+//                                                     gridColumn: `span ${group.count} / span ${group.count}`,
+//                                                 }}
+//                                             >
+//                                                 <div className="truncate text-[10px] font-semibold text-gray-600">
+//                                                     {group.testName}
+//                                                 </div>
+//                                             </div>
+//                                         ))}
+//                                     </div>
+
+//                                     <div className="h-[295px]">
+//                                         <ResponsiveContainer
+//                                             width="100%"
+//                                             height="100%"
+//                                         >
+//                                             <BarChart
+//                                                 data={combinedSubAreaChartData}
+//                                                 barCategoryGap="24%"
+//                                                 barGap={3}
+//                                                 margin={{
+//                                                     top: 8,
+//                                                     right: 12,
+//                                                     left: -8,
+//                                                     bottom: 12,
+//                                                 }}
+//                                             >
+//                                                 <CartesianGrid
+//                                                     strokeDasharray="4 5"
+//                                                     vertical={false}
+//                                                     stroke="#e5e7eb"
+//                                                 />
+
+//                                                 <XAxis
+//                                                     dataKey="subjectLabel"
+//                                                     interval={0}
+//                                                     height={62}
+//                                                     tickMargin={8}
+//                                                     tick={
+//                                                         <CombinedSubAreaXAxisTick />
+//                                                     }
+//                                                     tickLine={false}
+//                                                     axisLine={{
+//                                                         stroke: "#d1d5db",
+//                                                     }}
+//                                                 />
+
+//                                                 <YAxis
+//                                                     domain={[0, 100]}
+//                                                     ticks={[
+//                                                         0,
+//                                                         25,
+//                                                         50,
+//                                                         75,
+//                                                         100,
+//                                                     ]}
+//                                                     tickFormatter={(value) =>
+//                                                         `${value}%`
+//                                                     }
+//                                                     tick={{
+//                                                         fill: "#9ca3af",
+//                                                         fontSize: 9,
+//                                                     }}
+//                                                     tickLine={false}
+//                                                     axisLine={false}
+//                                                     width={40}
+//                                                 />
+
+//                                                 <Tooltip
+//                                                     content={
+//                                                         <AssessmentGroupedTooltip
+//                                                             platformLabel={
+//                                                                 comparisonScope ===
+//                                                                     "global"
+//                                                                     ? "Global Average"
+//                                                                     : "Institute Average"
+//                                                             }
+//                                                         />
+//                                                     }
+//                                                     cursor={{
+//                                                         fill: "#f9fafb",
+//                                                     }}
+//                                                 />
+
+//                                                 <Bar
+//                                                     dataKey="student"
+//                                                     name="My Performance"
+//                                                     fill="#2563eb"
+//                                                     radius={[4, 4, 0, 0]}
+//                                                     maxBarSize={26}
+//                                                     animationDuration={550}
+//                                                 />
+
+//                                                 <Bar
+//                                                     dataKey="platform"
+//                                                     name={
+//                                                         comparisonScope ===
+//                                                             "global"
+//                                                             ? "Global Average"
+//                                                             : "Institute Average"
+//                                                     }
+//                                                     fill="#f97316"
+//                                                     radius={[4, 4, 0, 0]}
+//                                                     maxBarSize={26}
+//                                                     animationDuration={550}
+//                                                 />
+//                                             </BarChart>
+//                                         </ResponsiveContainer>
+//                                     </div>
+//                                 </div>
+//                             </div>
+//                         ) : (
+//                             <div className="flex h-[260px] items-center justify-center rounded-lg border border-dashed border-gray-200 bg-white px-4 text-center text-sm text-gray-500">
+//                                 Sub-area performance data is not available yet.
+//                             </div>
+//                         )}
 //                     </div>
 //                 ) : null}
 //             </div>
@@ -1789,7 +2046,7 @@
 //                                 </span>
 
 //                                 <span>
-//                                     Use the sub-area comparison to identify topics that may benefit from additional practice.
+//                                     Use the exam-wise subject performance charts to identify topics that may benefit from additional practice.
 //                                 </span>
 //                             </li>
 //                         </ol>
@@ -2378,6 +2635,66 @@
 //     return lines.length
 //         ? lines
 //         : [text]
+// }
+
+// const CombinedSubAreaXAxisTick = ({
+//     x,
+//     y,
+//     payload,
+// }) => {
+//     const item = payload?.payload || {}
+
+//     const testLines = splitSubjectLabelIntoLines(
+//         item?.testLabel || item?.testName || "Test",
+//         13
+//     )
+
+//     const subjectLines = splitSubjectLabelIntoLines(
+//         item?.subjectLabel || item?.subject || "Sub-area",
+//         13
+//     )
+
+//     return (
+//         <g transform={`translate(${x},${y})`}>
+//             <text
+//                 x={0}
+//                 y={0}
+//                 textAnchor="middle"
+//                 fill="#6b7280"
+//                 fontSize={8}
+//                 fontWeight={600}
+//             >
+//                 {testLines.map((line, index) => (
+//                     <tspan
+//                         key={`test-${line}-${index}`}
+//                         x={0}
+//                         dy={index === 0 ? 0 : 9}
+//                     >
+//                         {line}
+//                     </tspan>
+//                 ))}
+//             </text>
+
+//             <text
+//                 x={0}
+//                 y={testLines.length * 9 + 5}
+//                 textAnchor="middle"
+//                 fill="#374151"
+//                 fontSize={9}
+//                 fontWeight={500}
+//             >
+//                 {subjectLines.map((line, index) => (
+//                     <tspan
+//                         key={`subject-${line}-${index}`}
+//                         x={0}
+//                         dy={index === 0 ? 0 : 11}
+//                     >
+//                         {line}
+//                     </tspan>
+//                 ))}
+//             </text>
+//         </g>
+//     )
 // }
 
 // const AssessmentGroupedXAxisTick = ({
@@ -4689,6 +5006,7 @@ import {
     fetchStudentGlobalAssessmentTimeline,
     fetchStudentGlobalExamSubjectPerformance,
     fetchStudentSelfPriInTen,
+    fetchStudentSubjectWriteups,
 } from "../../../api/dashboard-v2"
 import StudentPriBadge from "./StudentPriBadge"
 
@@ -4979,6 +5297,67 @@ const getDaysCaption = (
     }
 
     return `${normalizedDays} Days`
+}
+
+/*
+ * A subject is "coding" when its lowercased/trimmed name is "coding"
+ * (or it is explicitly flagged is_coding).
+ */
+const isCodingSubjectEntry = (subject) =>
+    subject?.is_coding === true ||
+    normalizeText(
+        subject?.subject_name ||
+        subject?.name ||
+        ""
+    ) === "coding"
+
+/*
+ * Safely extracts the writeup notes from the subject-writeups API.
+ *
+ * Handles both shapes the API helper may return:
+ *   1. { success, message, data: { primary_subject, notes: [...] } }
+ *   2. { primary_subject, notes: [...] }   (already unwrapped)
+ *
+ * Throws if the API explicitly reports success: false.
+ */
+const parseSubjectWriteups = (response) => {
+    if (
+        response?.success === false ||
+        response?.data?.success === false
+    ) {
+        throw new Error(
+            response?.message ||
+            response?.data?.message ||
+            "Subject notes could not be loaded."
+        )
+    }
+
+    let payload = response
+
+    for (let depth = 0; depth < 3; depth += 1) {
+        if (Array.isArray(payload?.notes)) {
+            break
+        }
+
+        payload = payload?.data
+    }
+
+    const rawNotes = Array.isArray(payload?.notes)
+        ? payload.notes
+        : []
+
+    return rawNotes
+        .map((note) => ({
+            secondary_subject: String(
+                note?.secondary_subject ??
+                note?.level2_name ??
+                ""
+            ).trim(),
+            writeup: String(
+                note?.writeup ?? ""
+            ).trim(),
+        }))
+        .filter((note) => note.writeup)
 }
 
 const StatCardSkeleton = () => (
@@ -5746,12 +6125,104 @@ const MetricBox = ({ title, value, caption }) => (
     </div>
 )
 
+/*
+ * Dynamic notes panel for NON-CODING subjects.
+ *
+ * Data comes from the subject-writeups API:
+ *   notes: [{ secondary_subject, writeup }]
+ *
+ * `state` shape: { loading: boolean, notes: array, error: string|null }
+ */
+const SubjectNotesPanel = ({ state }) => {
+    const loading = state?.loading === true
+    const error = state?.error || null
+    const notes = Array.isArray(state?.notes)
+        ? state.notes
+        : []
+
+    return (
+        <div className="flex min-h-0 flex-col rounded-xl border border-blue-300 bg-blue-50 p-4">
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase text-gray-700">
+                    <FiInfo />
+
+                    Notes
+                </div>
+
+                {!loading && !error && notes.length ? (
+                    <span className="rounded-full border border-blue-200 bg-white px-2 py-0.5 text-[9px] font-semibold text-blue-600">
+                        {notes.length}{" "}
+                        {notes.length === 1
+                            ? "note"
+                            : "notes"}
+                    </span>
+                ) : null}
+            </div>
+
+            {loading ? (
+                <div className="space-y-3" aria-busy="true">
+                    {[1, 2, 3].map((item) => (
+                        <div
+                            key={item}
+                            className="flex items-start gap-2.5"
+                        >
+                            <Shimmer className="h-5 w-5 shrink-0 rounded-full" />
+
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                                <Shimmer className="h-2.5 w-1/3" />
+                                <Shimmer className="h-2.5 w-full" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            ) : error ? (
+                <div
+                    role="alert"
+                    className="flex min-h-[82px] items-center justify-center rounded-lg border border-dashed border-red-200 bg-white/70 px-4 text-center text-[11px] leading-5 text-red-500"
+                >
+                    {error}
+                </div>
+            ) : notes.length ? (
+                <div className="coding-remarks-scroll max-h-[180px] min-h-0 overflow-y-auto overscroll-contain pr-2">
+                    <ol className="space-y-3">
+                        {notes.map((note, index) => (
+                            <li
+                                key={`subject-note-${note.secondary_subject || "note"}-${index}`}
+                                className="flex items-start gap-2.5"
+                            >
+                                <span className="mt-[1px] flex h-5 min-h-5 w-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[9px] font-bold text-white">
+                                    {index + 1}
+                                </span>
+
+                                <span className="min-w-0 break-words text-[11px] leading-[17px] text-gray-600">
+                                    {note.secondary_subject ? (
+                                        <span className="mb-0.5 block text-[11px] font-semibold text-gray-800">
+                                            {note.secondary_subject}
+                                        </span>
+                                    ) : null}
+
+                                    {note.writeup}
+                                </span>
+                            </li>
+                        ))}
+                    </ol>
+                </div>
+            ) : (
+                <div className="flex min-h-[82px] items-center justify-center rounded-lg border border-dashed border-blue-200 bg-white/60 px-4 text-center text-[11px] leading-5 text-gray-500">
+                    Notes are not available for this subject yet.
+                </div>
+            )}
+        </div>
+    )
+}
+
 const SubjectExpandedContent = ({
     subject,
     response,
     loading,
     error,
     comparisonScope = "institute",
+    writeupState = null,
 }) => {
     const platformLabel =
         comparisonScope === "global"
@@ -6263,6 +6734,7 @@ const SubjectExpandedContent = ({
              * Local scrollbar styling.
              *
              * Works without requiring Tailwind scrollbar plugin.
+             * Shared by the coding insights list and the subject notes list.
              */}
             <style>{`
                 .coding-remarks-scroll {
@@ -6593,7 +7065,8 @@ const SubjectExpandedContent = ({
                  *
                  * NON-CODING:
                  *
-                 * Preserve the old static Notes panel exactly.
+                 * Show dynamic notes fetched from the subject-writeups API
+                 * (one note per secondary subject).
                  */}
                 {isCodingSubject ? (
                     <div className="flex min-h-0 flex-col rounded-xl border border-blue-300 bg-blue-50 p-4">
@@ -6655,48 +7128,7 @@ const SubjectExpandedContent = ({
                         )}
                     </div>
                 ) : (
-                    <div className="rounded-xl border border-blue-300 bg-blue-50 p-4">
-                        <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase text-gray-700">
-                            <FiInfo />
-
-                            Notes
-                        </div>
-
-                        <ol className="space-y-3 text-[11px] leading-4 text-gray-600">
-                            <li className="flex gap-2">
-                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
-                                    1
-                                </span>
-
-                                <span>
-                                    Your scores show your performance only in this subject across assessments whose results have been published.
-                                </span>
-                            </li>
-
-                            <li className="flex gap-2">
-                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
-                                    2
-                                </span>
-
-                                <span>
-                                    {comparisonScope ===
-                                        "global"
-                                        ? "The global score represents the same-passing-year benchmark across contributing institutes for this subject."
-                                        : "The institute score represents the same-passing-year average for this subject within your selected institute."}
-                                </span>
-                            </li>
-
-                            <li className="flex gap-2">
-                                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
-                                    3
-                                </span>
-
-                                <span>
-                                    Use the exam-wise subject performance charts to identify topics that may benefit from additional practice.
-                                </span>
-                            </li>
-                        </ol>
-                    </div>
+                    <SubjectNotesPanel state={writeupState} />
                 )}
             </div>
         </div>
@@ -6723,6 +7155,12 @@ const SubjectAreasAccordion = ({
         setDetails,
     ] = useState({})
 
+    // Writeup notes per subject name: { [name]: { loading, notes, error } }
+    const [
+        writeups,
+        setWriteups,
+    ] = useState({})
+
     const [
         loading,
         setLoading,
@@ -6736,6 +7174,7 @@ const SubjectAreasAccordion = ({
     useEffect(() => {
         setOpenSubject(null)
         setDetails({})
+        setWriteups({})
     }, [
         comparisonScope,
         instituteId,
@@ -6834,8 +7273,36 @@ const SubjectAreasAccordion = ({
         }
     }, [instituteId])
 
+    /*
+     * Builds the list of subjects to show, then moves the coding
+     * subject (lowercased name === "coding") to the bottom while
+     * keeping every other subject in its original order.
+     */
     const displayedSubjects =
         useMemo(() => {
+            const moveCodingToBottom =
+                (list) => {
+                    const nonCoding = []
+                    const coding = []
+
+                    for (const item of list) {
+                        if (
+                            isCodingSubjectEntry(
+                                item
+                            )
+                        ) {
+                            coding.push(item)
+                        } else {
+                            nonCoding.push(item)
+                        }
+                    }
+
+                    return [
+                        ...nonCoding,
+                        ...coding,
+                    ]
+                }
+
             if (
                 comparisonScope !== "global" ||
                 !Array.isArray(
@@ -6843,7 +7310,9 @@ const SubjectAreasAccordion = ({
                 ) ||
                 !globalSubjectNames.length
             ) {
-                return subjects
+                return moveCodingToBottom(
+                    subjects
+                )
             }
 
             const subjectMap =
@@ -6914,14 +7383,93 @@ const SubjectAreasAccordion = ({
                 )
             }
 
-            return Array.from(
-                subjectMap.values()
+            return moveCodingToBottom(
+                Array.from(
+                    subjectMap.values()
+                )
             )
         }, [
             subjects,
             comparisonScope,
             globalSubjectNames,
         ])
+
+    /*
+     * Fetches the writeup notes for a NON-CODING subject.
+     * The subject name is passed as-is (it may contain spaces).
+     */
+    const loadWriteups =
+        async (name) => {
+            setWriteups(
+                (previous) => ({
+                    ...previous,
+
+                    [name]: {
+                        loading:
+                            true,
+
+                        notes:
+                            [],
+
+                        error:
+                            null,
+                    },
+                })
+            )
+
+            try {
+                const response =
+                    await fetchStudentSubjectWriteups(
+                        name
+                    )
+
+                const notes =
+                    parseSubjectWriteups(
+                        response
+                    )
+
+                setWriteups(
+                    (previous) => ({
+                        ...previous,
+
+                        [name]: {
+                            loading:
+                                false,
+
+                            notes,
+
+                            error:
+                                null,
+                        },
+                    })
+                )
+            } catch (
+            requestError
+            ) {
+                console.error(
+                    "Failed to load subject writeups:",
+                    requestError
+                )
+
+                setWriteups(
+                    (previous) => ({
+                        ...previous,
+
+                        [name]: {
+                            loading:
+                                false,
+
+                            notes:
+                                [],
+
+                            error:
+                                requestError?.message ||
+                                "Subject notes could not be loaded.",
+                        },
+                    })
+                )
+            }
+        }
 
     const toggleSubject =
         async (subject) => {
@@ -6942,6 +7490,19 @@ const SubjectAreasAccordion = ({
             setOpenSubject(
                 name
             )
+
+            // Notes are only for non-coding subjects.
+            // Fetch once; retry automatically if the last attempt failed.
+            if (
+                !isCodingSubjectEntry(
+                    subject
+                ) &&
+                (!writeups[name] ||
+                    writeups[name]
+                        .error)
+            ) {
+                loadWriteups(name)
+            }
 
             if (
                 details[name]
@@ -7155,6 +7716,10 @@ const SubjectAreasAccordion = ({
                                             }
                                             comparisonScope={
                                                 comparisonScope
+                                            }
+                                            writeupState={
+                                                writeups[name] ||
+                                                null
                                             }
                                         />
                                     ) : null}

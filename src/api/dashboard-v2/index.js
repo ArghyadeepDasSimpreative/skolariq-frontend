@@ -287,3 +287,21 @@ export const fetchStudentSelfPriInTen = async () => {
         throw error;
     }
 };
+
+export const fetchStudentSubjectWriteups = async (primarySubject) => {
+    const token = localStorage.getItem("access_token");
+
+    try {
+        const data = await apiCall({
+            url: `${VITE_BASE_URL}/dashboard/student-subject-writeups?primary_subject=${encodeURIComponent(
+                primarySubject
+            )}`,
+            method: "GET",
+            token,
+        });
+
+        return data;
+    } catch (error) {
+        throw error;
+    }
+};
